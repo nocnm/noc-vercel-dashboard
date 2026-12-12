@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATM Downtime NOC Dashboard</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<style>
+  body {
+    background-color: #e9eff5;
+    color: #1e293b;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  }
+  .card {
+    background-color: #f9fbfd;
+    border: 1px solid #d5dfe9;
+    border-radius: 16px;
+    box-shadow: 0 3px 10px rgba(30, 41, 59, 0.05);
+  }
+  .header-card {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    color: #ffffff;
+    border: none;
+    box-shadow: 0 4px 14px rgba(30, 58, 138, 0.18);
+  }
+  .kpi-title {
+    color: #475569;
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .kpi-number {
+    font-size: 2.15rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+</style>
+</head>
+<body>
+
+<div class="container-fluid p-3 p-md-4">
+  <!-- HEADER -->
+  <div class="card header-card mb-4">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <h1 class="h2 mb-1 fw-bold">ATM Downtime NOC Dashboard</h1>
+        <div class="opacity-75 small">Real-time Incident Aging &amp; SLA Monitoring Overview</div>
+      </div>
+      <div class="text-end">
+        <span class="badge bg-light text-primary fs-6 px-3 py-2 shadow-sm" id="lastUpdate">
+          Waiting for data...
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-2">
+      <div class="card h-100"><div class="card-body text-center">
+        <div class="kpi-title">Total Jobs</div>
+        <div class="kpi-number text-primary" id="kpiTotal">-</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card h-100"><div class="card-body text-center">
+        <div class="kpi-title">Metro</div>
+        <div class="kpi-number" style="color:#2563eb;" id="kpiMetro">-</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card h-100"><div class="card-body text-center">
+        <div class="kpi-title">UPC</div>
+        <div class="kpi-number" style="color:#d97706;" id="kpiUpc">-</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card h-100"><div class="card-body text-center">
+        <div class="kpi-title">&gt; 3 Days</div>
+        <div class="kpi-number text-danger" id="kpiCrit">-</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card h-100"><div class="card-body text-center">
+        <div class="kpi-title mb-2">SLA Status</div>
+        <span class="badge bg-secondary fs-6 px-3 py-2" id="kpiSlaBadge">-</span>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card h-100"><div class="card-body text-center">
+        <div class="kpi-title">SLA Health</div>
+        <div class="kpi-number text-success" id="kpiHealth">-</div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- PROBLEM CATEGORY CARDS -->
+  <div class="row g-3" id="categoryContainer"></div>
+</div>
+
+<script>
+const catColors = {
+  '1': '#dc2626',
+  '2': '#2563eb',
+  '3': '#d97706',
+  '4': '#475569'
+};
+
+async function loadDashboardData() {
+  try {
+    const res = await fetch('/api/status?t=' + Date.now());
+    if (!res.ok) return;
+    const d = await res.json();
+
+    document.getElementById('lastUpdate').textContent = 'Last Update: ' + d.lastUpdate;
+    document.getElementById('kpiTotal').textContent = d.total;
+    document.getElementById('kpiMetro').textContent = d.metroTotal;
+    document.getElementById('kpiUpc').textContent = d.upcTotal;
+    document.getElementById('kpiCrit').textContent = d.critical;
+    document.getElementById('kpiHealth').textContent = d.health + '%';
+
+    const slaBadge = document.getElementById('kpiSlaBadge');
+    slaBadge.textContent = d.slaText;
+    slaBadge.className = 'badge fs-6 px-3 py-2 bg-' + d.slaColor + (d.slaColor === 'warning' ? ' text-dark' : '');
+
+    let cardsHtml = '';
+    (d.categories || []).forEach(cat => {
+      const accent = catColors[cat.key] || '#475569';
+      const badgeTextClass = cat.slaColor === 'warning' ? ' text-dark' : '';
+      const critTextClass = cat.crit > 0 ? 'text-danger fw-bold' : '';
+
+      cardsHtml += `
+        <div class="col-12 col-sm-6 col-lg-3">
+          <div class="card h-100" style="border-top: 4px solid ${accent};">
+            <div class="card-body d-flex flex-column">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="fw-bold" style="color: ${accent}; font-size: 1.05rem;">${cat.label}</span>
+                <span class="badge rounded-pill" style="background-color: ${accent};">${cat.pct}%</span>
+              </div>
+              <div class="kpi-number text-center my-3" style="color: ${accent};">${cat.total}</div>
+              
+              <div class="mt-auto">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small fw-bold text-secondary">SLA: <span class="text-${cat.slaColor}">${cat.sla}%</span></span>
+                  <span class="badge bg-${cat.slaColor}${badgeTextClass}" style="font-size: 0.72rem;">${cat.slaText}</span>
+                </div>
+                <div class="progress mb-2" style="height: 10px; background-color: #dce4ec; border-radius: 6px;">
+                  <div class="progress-bar bg-${cat.slaColor}" style="width: ${cat.sla}%;"></div>
+                </div>
+                <div class="d-flex justify-content-between small text-muted mb-1" style="font-size: 0.8rem;">
+                  <span>ปกติ (&le;3d): <b>${cat.normal}</b></span>
+                  <span class="${critTextClass}">วิกฤต (&gt;3d): ${cat.crit}</span>
+                </div>
+              </div>
+
+              <hr class="my-2">
+              <div class="d-flex justify-content-between small fw-semibold">
+                <span style="color:#1e3a8a;">Metro: ${cat.metro}</span>
+                <span style="color:#78350f;">UPC: ${cat.upc}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    });
+
+    document.getElementById('categoryContainer').innerHTML = cardsHtml;
+  } catch (err) {
+    console.error('Fetch dashboard error:', err);
+  }
+}
+
+loadDashboardData();
+
+// เดิม: setInterval(loadDashboardData, 60000);
+// แก้เป็นดึงข้อมูลใหม่ทุกๆ 5 นาที
+setInterval(loadDashboardData, 300000);
+
+</script>
+</body>
+</html>
